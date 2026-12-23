@@ -81,6 +81,7 @@ type gltfDoc struct {
 		Source int `json:"source"`
 	} `json:"textures"`
 	Images []struct {
+		Name       string `json:"name"`
 		BufferView *int   `json:"bufferView"`
 		URI        string `json:"uri"`
 	} `json:"images"`
@@ -180,7 +181,7 @@ func (m *Model) addDetails(doc *gltfDoc, bin []byte, dir string) ([]int, error) 
 				return nil, fmt.Errorf("normal map: %w", err)
 			}
 		}
-		if mat.OcclusionTexture != nil {
+		if mat.OcclusionTexture != nil && !doc.paintedAO(mat.OcclusionTexture.Index) {
 			if d.Occlusion, err = decodeTexture(doc, bin, dir, mat.OcclusionTexture.Index); err != nil {
 				return nil, fmt.Errorf("occlusion map: %w", err)
 			}
@@ -189,6 +190,15 @@ func (m *Model) addDetails(doc *gltfDoc, bin []byte, dir string) ([]int, error) 
 		m.Details = append(m.Details, d)
 	}
 	return out, nil
+}
+
+// AO painted in texxer is no detail of the model to bake from.
+func (doc *gltfDoc) paintedAO(texture int) bool {
+	if texture >= len(doc.Textures) || doc.Textures[texture].Source >= len(doc.Images) {
+		return false
+	}
+	image := doc.Images[doc.Textures[texture].Source]
+	return paintedAO(image.Name, image.URI)
 }
 
 func decodeTexture(doc *gltfDoc, bin []byte, dir string, index int) (image.Image, error) {

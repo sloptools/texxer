@@ -87,12 +87,13 @@ type edgeGrid struct {
 	edges []edge
 }
 
-func newEdgeGrid(edges []edge, reach float64) *edgeGrid {
-	g := &edgeGrid{cell: max(reach, 1e-6), cells: map[[3]int64][]int{}, edges: edges}
+// Each edge is found from points up to below under it and above over it, per axis.
+func newEdgeGrid(edges []edge, cell float64, below, above Vec) *edgeGrid {
+	g := &edgeGrid{cell: max(cell, 1e-6), cells: map[[3]int64][]int{}, edges: edges}
 
 	for i, e := range edges {
-		lo := e.a.Min(e.b).Sub(Vec{reach, reach, reach})
-		hi := e.a.Max(e.b).Add(Vec{reach, reach, reach})
+		lo := e.a.Min(e.b).Sub(below)
+		hi := e.a.Max(e.b).Add(above)
 		c0, c1 := g.key(lo), g.key(hi)
 
 		for x := c0[0]; x <= c1[0]; x++ {

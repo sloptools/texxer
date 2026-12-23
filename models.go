@@ -40,17 +40,23 @@ type unwrapped struct {
 	stats UnwrapStats
 }
 
+// Keyed by the loaded model, so a file loaded anew gets its layouts anew.
+type layoutKey struct {
+	model *mesh.Model
+	size  int
+}
+
 type modelCache struct {
 	mu        sync.Mutex
 	models    map[string]*loaded
-	unwrapped map[string]*unwrapped
+	unwrapped map[layoutKey]*unwrapped
 	bakes     map[string][]byte
 	// bakeOrder is oldest first; only the last few bakes stay, as each can be hundreds of MB.
 	bakeOrder []string
 }
 
 func newModelCache() *modelCache {
-	return &modelCache{models: map[string]*loaded{}, unwrapped: map[string]*unwrapped{}, bakes: map[string][]byte{}}
+	return &modelCache{models: map[string]*loaded{}, unwrapped: map[layoutKey]*unwrapped{}, bakes: map[string][]byte{}}
 }
 
 func mtimes(paths []string) ([]int64, error) {
@@ -94,21 +100,50 @@ func (c *modelCache) get(key string) (*loaded, error) {
 	for i, id := range unwrap.Islands(l.model.Tris) {
 		l.model.Tris[i].Island = id
 	}
+	if old, ok := c.models[key]; ok {
+		c.moveLayouts(old.model, nil)
+	}
 	c.models[key] = l
 	return l, nil
 }
 
-// touch keeps a key's cache after the export rewrote its files, which only got new textures.
-func (c *modelCache) touch(key string) {
+// moveLayouts hands a model's layouts to the one that takes its place, or drops them for nil.
+func (c *modelCache) moveLayouts(from, to *mesh.Model) {
+	for k, u := range c.unwrapped {
+		if k.model != from {
+			continue
+		}
+		delete(c.unwrapped, k)
+		if to != nil {
+			c.unwrapped[layoutKey{to, k.size}] = u
+		}
+	}
+}
+
+// touch keeps a key's cache after the export rewrote its files, which got new
+// textures, and the layout's UVs as their own unless it is 0.
+func (c *modelCache) touch(key string, layout int) {
 	stamps, err := mtimes(keyPaths(key))
 	if err != nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if l, ok := c.models[key]; ok {
-		l.mtimes = stamps
+	l, ok := c.models[key]
+	if !ok {
+		return
 	}
+
+	// A new entry, as others may still be reading the old one.
+	next := *l
+	next.mtimes = stamps
+	if u, ok := c.unwrapped[layoutKey{l.model, layout}]; ok && layout != 0 {
+		m := *l.model
+		m.Tris = slices.Clone(u.model.Tris)
+		next.model = &m
+		c.moveLayouts(l.model, next.model)
+	}
+	c.models[key] = &next
 }
 
 // model is the model with its own UVs for layout 0, else unwrapped for that texture size.
@@ -133,7 +168,7 @@ func (c *modelCache) unwrap(key string, size int) (*unwrapped, error) {
 		return nil, err
 	}
 
-	ukey := fmt.Sprintf("%s|%p|%d", key, l.model, size)
+	ukey := layoutKey{l.model, size}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if u, ok := c.unwrapped[ukey]; ok {

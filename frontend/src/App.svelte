@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { OnFileDrop, WindowShow } from '../wailsjs/runtime/runtime'
+  import { EventsEmit, EventsOn, OnFileDrop, WindowShow } from '../wailsjs/runtime/runtime'
   import Icon from './lib/Icon.svelte'
   import { persist, store } from './lib/store.svelte'
   import Finish from './lib/ui/Finish.svelte'
@@ -49,6 +49,8 @@
   onMount(() => {
     store.init()
     bridge.start()
+    // The app stays open until this is saved.
+    EventsOn('app:closing', () => store.flush().finally(() => EventsEmit('app:saved')))
     OnFileDrop((_x, _y, dropped) => {
       const paths = dropped.map(slash)
       const project = paths.find((p) => p.toLowerCase().endsWith('.texxer'))

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -23,6 +24,8 @@ type App struct {
 	ctx    context.Context
 	models *modelCache
 	bridge *bridge
+	// saved is set once the frontend has saved what was pending, so the app may close.
+	saved atomic.Bool
 }
 
 func NewApp() *App {
@@ -31,6 +34,7 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	runtime.EventsOn(ctx, "app:saved", func(...any) { a.quit() })
 	if err := a.startBridge(); err != nil {
 		runtime.LogError(ctx, "bridge: "+err.Error())
 	}
@@ -38,6 +42,22 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) shutdown(ctx context.Context) {
 	a.stopBridge()
+}
+
+// beforeClose holds the app open until the frontend has saved, a few seconds at most.
+func (a *App) beforeClose(ctx context.Context) bool {
+	if a.saved.Load() {
+		return false
+	}
+	runtime.EventsEmit(ctx, "app:closing")
+	time.AfterFunc(5*time.Second, a.quit)
+	return true
+}
+
+func (a *App) quit() {
+	if !a.saved.Swap(true) {
+		runtime.Quit(a.ctx)
+	}
 }
 
 // domReady is a fallback: the frontend shows the window after its first paint.
@@ -148,7 +168,7 @@ func (a *App) ImportStamps() ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(p)), data, 0o644); err != nil {
+		if err := writeFile(filepath.Join(dir, filepath.Base(p)), data); err != nil {
 			return nil, err
 		}
 	}
@@ -227,11 +247,10 @@ func (a *App) Export(key string, layout int, name, dir, target, pngBase64, emiss
 	if t.Color, err = base64.StdEncoding.DecodeString(pngBase64); err != nil {
 		return "", err
 	}
-	var ao []byte
 	for _, f := range []struct {
 		data string
 		to   *[]byte
-	}{{emissiveBase64, &t.Emissive}, {roughBase64, &t.Roughness}, {aoBase64, &ao}} {
+	}{{emissiveBase64, &t.Emissive}, {roughBase64, &t.Roughness}, {aoBase64, &t.AO}} {
 		if f.data == "" {
 			continue
 		}
@@ -284,14 +303,12 @@ func (a *App) Export(key string, layout int, name, dir, target, pngBase64, emiss
 			Roughness: rel(base + "_roughness.png"),
 			Normal:    rel(own + "_normal.png"),
 			Occlusion: rel(own + "_occlusion.png"),
+			AO:        rel(base + "_ao.png"),
 		}
 		if ft.Normal != nil {
 			details[own+"_normal.png"] = ft.Normal
 		}
-		if ao != nil {
-			ft.Occlusion = ao
-			ft.Files.Occlusion = rel(base + "_ao.png")
-		} else if ft.Occlusion != nil {
+		if ft.AO == nil && ft.Occlusion != nil {
 			details[own+"_occlusion.png"] = ft.Occlusion
 		}
 		if outs[i], err = withTexture(glb, ft); err != nil {
@@ -308,17 +325,17 @@ func (a *App) Export(key string, layout int, name, dir, target, pngBase64, emiss
 		}
 	}
 	for f, png := range details {
-		if err := os.WriteFile(f, png, 0o644); err != nil {
+		if err := writeFile(f, png); err != nil {
 			return "", err
 		}
 	}
 	for i, p := range outPaths {
-		if err := os.WriteFile(p, outs[i], 0o644); err != nil {
+		if err := writeFile(p, outs[i]); err != nil {
 			return "", err
 		}
 	}
 	if target == "" {
-		a.models.touch(key)
+		a.models.touch(key, layout)
 	}
 	return fileHash(key)
 }
@@ -338,7 +355,7 @@ func writePNGs(files map[string]string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, png, 0o644); err != nil {
+		if err := writeFile(path, png); err != nil {
 			return err
 		}
 	}

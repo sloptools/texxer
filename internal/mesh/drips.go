@@ -2,8 +2,12 @@ package mesh
 
 import "math"
 
+// dripReach is how far out from a wall an edge still drips onto it, a fraction of the diagonal.
+const dripReach = 0.02
+
 // dripGrid holds the sharp edges that lie rather than stand, which water runs off.
-func dripGrid(edges []edge, length float64) *edgeGrid {
+// Its cells are as narrow as the reach, as few walls are near many edges.
+func dripGrid(edges []edge, length, reach float64) *edgeGrid {
 	var lying []edge
 	for _, e := range edges {
 		d := e.b.Sub(e.a)
@@ -11,7 +15,7 @@ func dripGrid(edges []edge, length float64) *edgeGrid {
 			lying = append(lying, e)
 		}
 	}
-	return newEdgeGrid(lying, length)
+	return newEdgeGrid(lying, 2*reach, Vec{reach, length, reach}, Vec{reach, 0, reach})
 }
 
 // drip is 1 on a wall just below an edge right above it, fading to 0 at length

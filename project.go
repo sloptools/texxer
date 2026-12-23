@@ -41,6 +41,10 @@ func (a *App) LoadProject(path string) (*ProjectFile, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	// Taken for a new project, it would be saved over.
+	if err == nil && len(bytes.TrimSpace(data)) == 0 {
+		return nil, fmt.Errorf("%s is empty, restore it or delete it to start anew", f.Path)
+	}
 	f.JSON = string(data)
 	return f, nil
 }
@@ -51,7 +55,7 @@ func exists(path string) bool {
 }
 
 func (a *App) SaveProject(path, json string) error {
-	return os.WriteFile(path, []byte(json), 0o644)
+	return writeFile(path, []byte(json))
 }
 
 func (a *App) PickProject() (string, error) {
@@ -121,7 +125,7 @@ func (a *App) SavePaint(project, id, pngBase64 string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return writeFile(path, data)
 }
 
 // MovePaint carries a model's painted masks from one layout over to another. The
@@ -169,7 +173,7 @@ func movePNG(file string, src, dst *mesh.Model) error {
 	if err := png.Encode(&out, moved); err != nil {
 		return err
 	}
-	return os.WriteFile(file, out.Bytes(), 0o644)
+	return writeFile(file, out.Bytes())
 }
 
 // KeepOriginals keeps copies of a model's files beside the project, for layers that
@@ -191,7 +195,7 @@ func (a *App) KeepOriginals(project, id, key string, refresh bool) (string, erro
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(dst, data, 0o644); err != nil {
+			if err := writeFile(dst, data); err != nil {
 				return "", err
 			}
 		}

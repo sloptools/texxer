@@ -91,11 +91,11 @@ func (s *BridgeSync) apply() error {
 	}
 	if err == nil {
 		s.Prev = strings.TrimSuffix(s.GLB, ".glb") + ".prev.glb"
-		if err := os.WriteFile(s.Prev, old, 0o644); err != nil {
+		if err := writeFile(s.Prev, old); err != nil {
 			return err
 		}
 	}
-	return os.WriteFile(s.GLB, data, 0o644)
+	return writeFile(s.GLB, data)
 }
 
 // unwrapCorners lays out a GLB whose UV sets (per object) number each face corner
