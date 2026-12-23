@@ -58,6 +58,7 @@
         ['⌘I ⌘D', 'invert, clear the selection'],
         ['W E R', 'move, turn, size the volume'],
         ['[ ]', 'size'],
+        ['right click', 'brush settings at the cursor'],
         ['⌥ right drag', 'brush size sideways, hardness up and down (also ⌃⌥ drag)'],
         ['⌥ / E', 'erase (brush)'],
         ['⇧ click', 'straight line along an axis (brush), ⇧⌘ free'],

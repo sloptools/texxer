@@ -7,12 +7,11 @@
   import { OpenFontsFolder } from '../../../wailsjs/go/main/App'
   import { store } from '../store.svelte'
   import { tools } from '../tools.svelte'
-  import GrungePicker from './GrungePicker.svelte'
   import { snipTiles, tiled } from '../snippets.svelte'
+  import BrushSettings from './BrushSettings.svelte'
+  import Toggle from './Toggle.svelte'
   import SelectPanel from './SelectPanel.svelte'
   import Seg from './Seg.svelte'
-  import ColorField from './ColorField.svelte'
-  import Icon from '../Icon.svelte'
   import ShapeTile from './ShapeTile.svelte'
   import Slider from './Slider.svelte'
   import HelpLink from './HelpLink.svelte'
@@ -22,11 +21,6 @@
     ['translate', 'move W'],
     ['rotate', 'turn E'],
     ['scale', 'size R'],
-  ]
-
-  const brushKinds: [boolean, string][] = [
-    [false, 'soft'],
-    [true, 'pixel'],
   ]
 
   // Sliders write here and pass changes on, so a picked stamp follows them.
@@ -130,53 +124,19 @@
   }
 </script>
 
-{#snippet mirror()}
-  <button class:on={tools.mirror} title="Mirror across x (X)" onclick={() => tools.toggleMirror()}><Icon name="mirror" size={11} />mirror x<kbd>X</kbd></button>
-{/snippet}
-
 {#if tools.tool === 'select'}
   <SelectPanel />
 {:else if tools.tool === 'brush'}
   <div class="section">
     <div class="caps">brush · {store.layer?.name} <HelpLink page="brush-stamps" /></div>
-    <div class="toggles">
-      <button class:on={tools.brush.erase} title="Erase (E, or hold ⌥)" onclick={() => (tools.brush.erase = !tools.brush.erase)}><Icon name="erase" size={11} />erase<kbd>E</kbd></button>
-      {@render mirror()}
-    </div>
-    {#if store.layer?.paintColors}
-      <div class="brushcolor">
-        <div class="field"><ColorField bind:value={tools.brush.color} /></div>
-        <button class="pipette" class:on={store.sampling} title="Take the brush color from the model (K)" onclick={() => (store.sampling = !store.sampling)}><Icon name="pipette" size={11} /></button>
-      </div>
-      {#if store.layer.brushColors?.length}
-        <div class="swatches">
-          {#each store.layer.brushColors as c}
-            <button class="swatch" class:on={c === tools.brush.color.toLowerCase()} style:background={c} title={c} onclick={() => (tools.brush.color = c)} aria-label={c}></button>
-          {/each}
-          <button class="clear" title="Forget the painted colors; the palette stops keeping them" onclick={() => store.layer && (store.layer.brushColors = [])}>clear</button>
-        </div>
-      {/if}
-    {/if}
-    <Seg value={tools.brush.pixel} options={brushKinds} onchange={(v) => (tools.brush.pixel = v)} />
-    {#if tools.brush.pixel}
-      <Slider label="pixels" bind:value={tools.brush.pixels} min={1} max={16} step={1} digits={0} def={1} />
-    {:else}
-      <Slider label="size" bind:value={tools.brush.size} min={0.002} max={0.3} step={0.001} digits={3} def={0.03} />
-      <Slider label="hardness" bind:value={tools.brush.hard} def={0.7} />
-    {/if}
-    <Slider label="strength" bind:value={tools.brush.strength} def={1} />
-    <div class="caps sub">grunge · revealed by strength</div>
-    <GrungePicker value={tools.brush.map} onpick={(name) => (tools.brush.map = name)} none />
-    {#if tools.brush.map}
-      <Slider label="scale" bind:value={tools.brush.mapScale} min={1} max={12} step={0.5} digits={1} def={3} />
-    {/if}
+    <BrushSettings />
   </div>
 {:else if tools.tool === 'stamp'}
   <div class="section">
     <div class="caps">{tools.picked ? 'stamp' : 'new stamp'} · {store.layer?.name} <HelpLink page="brush-stamps" /></div>
     <div class="toggles">
-      <button class:on={tools.snap} title="Snap to a grid on the surface (G)" onclick={() => (tools.snap = !tools.snap)}><Icon name="grid" size={11} />snap<kbd>G</kbd></button>
-      {@render mirror()}
+      <Toggle on={tools.snap} icon="grid" label="snap" key="G" title="Snap to a grid on the surface (G)" onclick={() => (tools.snap = !tools.snap)} />
+      <Toggle on={tools.mirror} icon="mirror" label="mirror x" key="X" title="Mirror across x (X)" onclick={() => tools.toggleMirror()} />
     </div>
     {#if stampMask}
       <Seg value={stampMask.depth ?? 0} options={depths} onchange={(v) => stampMask && (stampMask.depth = v)} />
@@ -246,76 +206,18 @@
     <div class="caps">volume · {store.layer?.name} <HelpLink page="masks" /></div>
     <Seg value={tools.gizmo} options={gizmoModes} onchange={(m) => (tools.gizmo = m)} />
     <div class="toggles">
-      <button class:on={v.mirror} title="Mirror across x (X)" onclick={() => (v.mirror = !v.mirror)}><Icon name="mirror" size={11} />mirror x<kbd>X</kbd></button>
+      <Toggle on={v.mirror} icon="mirror" label="mirror x" key="X" title="Mirror across x (X)" onclick={() => (v.mirror = !v.mirror)} />
     </div>
   </div>
 {/if}
 
 <style>
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-  }
-  .swatch {
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-  }
-  .swatch.on {
-    border-color: var(--strong);
-  }
-  .clear {
-    margin-left: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: 10px var(--mono);
-    color: var(--faint);
-  }
-  .clear:hover {
-    color: var(--strong);
-  }
-  .brushcolor {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .field {
-    flex: 1;
-    min-width: 0;
-  }
-  .pipette {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--dim);
-  }
-  .pipette.on {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
   .section {
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding: 12px 14px 14px;
     border-bottom: 1px solid var(--line);
-  }
-
-  .sub {
-    margin-top: 4px;
-    font-size: 10px;
-    color: var(--faint);
   }
 
   .shapes {
@@ -341,28 +243,6 @@
   .toggles {
     display: flex;
     gap: 4px;
-  }
-  .toggles button {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font: 12px var(--mono);
-    color: var(--dim);
-  }
-  .toggles button:hover {
-    color: var(--strong);
-  }
-  .toggles button.on {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .toggles kbd {
-    color: var(--faint);
   }
   .text input {
     flex: 1;

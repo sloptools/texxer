@@ -47,6 +47,10 @@
 
     s.controls.onLight = (d) => (store.project.light.angle = (store.project.light.angle - d * 0.4 + 360) % 360)
     s.controls.onClick = (e) => {
+      if (e.button === 2 && tools.tool === 'brush') {
+        tools.popup = { x: e.clientX, y: e.clientY }
+        return
+      }
       if (tools.tool !== 'nav') return
       const hit = s.hit(e.clientX, e.clientY)
       if (e.altKey) {
