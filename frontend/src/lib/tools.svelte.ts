@@ -6,12 +6,25 @@ import { cornerTo, moveTo, nudge, place } from './stamps'
 import { store } from './store.svelte'
 import type { Mask, Stamp, Tool, Vec3 } from './types'
 
+type Brush = { size: number; hard: number; strength: number; erase: boolean; map: string; mapScale: number; pixel: boolean; pixels: number; color: string }
+
+// Presets leave the size, the color and erasing as they are.
+export const brushPresets: Record<string, Partial<Brush>> = {
+  hard: { pixel: false, hard: 1, strength: 1, map: '' },
+  soft: { pixel: false, hard: 0, strength: 1, map: '' },
+  pixel: { pixel: true, strength: 1, map: '' },
+  scratch: { pixel: false, hard: 0.5, strength: 0.3, map: 'scratches', mapScale: 4 },
+  dirt: { pixel: false, hard: 0.2, strength: 0.5, map: 'grime', mapScale: 3 },
+}
+
 export type Picked = { mask: number; index: number }
 
 class Tools {
   tool = $state<Tool>('nav')
   // Pixel brushes paint whole texels of the texture, pixels across.
-  brush = $state({ size: 0.03, hard: 0.7, strength: 1, erase: false, map: '', mapScale: 3, pixel: false, pixels: 1, color: '#c8c2b4' })
+  brush = $state<Brush>({ size: 0.03, hard: 0.7, strength: 1, erase: false, map: '', mapScale: 3, pixel: false, pixels: 1, color: '#c8c2b4' })
+  // Where the brush's popup is open.
+  popup = $state<{ x: number; y: number } | null>(null)
   // Settings for the next stamp; a picked stamp shares them while it's picked.
   stamp = $state({ shape: 'circle', size: 0.12, rot: 0, aspect: 1 })
   // Spacing of stamp rows, in stamp widths.
@@ -31,8 +44,20 @@ class Tools {
   set(tool: Tool) {
     this.tool = this.tool === tool ? 'nav' : tool
     this.ghost = null
+    this.popup = null
     if (this.tool !== 'stamp') this.picked = null
     if (this.tool === 'volume' && !this.volume) this.editVolume(store.ensureMask('volume'))
+  }
+
+  // The preset the brush is set to, '' for none.
+  get preset(): string {
+    const b = this.brush
+    const fits = (p: Partial<Brush>) => (Object.keys(p) as (keyof Brush)[]).every((k) => b[k] === p[k])
+    return Object.keys(brushPresets).find((name) => fits(brushPresets[name])) ?? ''
+  }
+
+  usePreset(name: string) {
+    Object.assign(this.brush, brushPresets[name])
   }
 
   // The layer's palette keeps the colors painted on it.

@@ -38,7 +38,8 @@ function toolKey(e: KeyboardEvent): boolean {
       tools.set('stamp')
       return true
     case 'Escape':
-      if (store.sampling) store.sampling = false
+      if (tools.popup) tools.popup = null
+      else if (store.sampling) store.sampling = false
       else if (store.matching) store.matching = false
       else if (store.pickingZone) store.pickingZone = false
       else if (tools.picked) tools.picked = null

@@ -12,6 +12,7 @@
   import StatusBar from './lib/ui/StatusBar.svelte'
   import ToolStrip from './lib/ui/ToolStrip.svelte'
   import Tips from './lib/ui/Tips.svelte'
+  import BrushPopup from './lib/ui/BrushPopup.svelte'
   import ToolPanel from './lib/ui/ToolPanel.svelte'
   import { tools } from './lib/tools.svelte'
   import { handleKey } from './lib/keys'
@@ -219,6 +220,9 @@
   </div>
 </div>
 
+{#if tools.popup}
+  <BrushPopup {...tools.popup} />
+{/if}
 <Tips />
 
 {#if store.help}

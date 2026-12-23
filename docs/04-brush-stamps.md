@@ -19,6 +19,10 @@ A selection is only for the moment: it isn't saved, and stamps ignore it.
 
 Paints into the layer's paint mask; on a layer whose color is **paint**, colors, many in one layer (see layers). **[ ]** size, **⌥** right drag (or **⌃⌥** drag) sizes it sideways and sets its hardness up and down, **⌥** or **E** erase, **⇧click** a straight line from the last stroke, along the nearest axis (**⇧⌘click** free; holding **⇧** shows it in the axis color), **⌘click** fills the surface under the cursor, bounded by hard edges (with **⌥** empties it), **X** mirror across x.
 
+**Right click** (two fingers on a trackpad) opens the brush's settings at the cursor, so you can paint with both sides hidden (**⌘B**, **⌘N**). A click beside them or **Esc** closes them; the keys work meanwhile.
+
+- **hard**, **soft**, **pixel**, **scratch**, **dirt**: ready brushes; size and color stay.
+- **paints**: the layer's **mask**, or **colors**, as the layer's color source **paint** does. What is painted carries over.
 - **hardness**: how far in from the rim the brush fades.
 - **strength**: the most a stroke paints; painting over it doesn't go further.
 - **soft** or **pixel**: pixel paints whole texels of the texture, hard, **pixels** across (**[ ]** one more or less), for details that follow a projected photo.
