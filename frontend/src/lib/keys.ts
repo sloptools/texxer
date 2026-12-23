@@ -1,6 +1,7 @@
 import type { GizmoMode } from './gl/volume'
 import { nudgeSelection, stepSelection } from './layerRows'
 import { createProject, cycleModel, exportChanged, exportModel, pickProject } from './projects.svelte'
+import { selection } from './selection.svelte'
 import { store } from './store.svelte'
 import { tools } from './tools.svelte'
 
@@ -29,6 +30,10 @@ function toolKey(e: KeyboardEvent): boolean {
     case 'b':
       tools.set('brush')
       return true
+    case 'w':
+      if (store.flat) return false
+      tools.set('select')
+      return true
     case 's':
       tools.set('stamp')
       return true
@@ -37,12 +42,21 @@ function toolKey(e: KeyboardEvent): boolean {
       else if (store.matching) store.matching = false
       else if (store.pickingZone) store.pickingZone = false
       else if (tools.picked) tools.picked = null
+      else if (selection.picked.size && (tools.tool === 'nav' || tools.tool === 'select')) selection.clear()
       else if (store.marked.length) store.marked = []
       else if (tools.tool !== 'nav') tools.set(tools.tool)
       return true
   }
 
   if (tools.tool === 'nav') return false
+  if (tools.tool === 'select') {
+    if (e.key === '[') selection.shrink()
+    else if (e.key === ']') selection.grow()
+    else if (e.key === 'g') selection.fill()
+    else if (e.key === 'e') selection.fill(true)
+    else return false
+    return true
+  }
   switch (e.key) {
     case '[':
       tools.resize(1 / 1.2)
@@ -167,6 +181,12 @@ export function handleKey(e: KeyboardEvent, openMaterials: () => void) {
         break
       case 'b':
         store.left = !store.left
+        break
+      case 'd':
+        selection.clear()
+        break
+      case 'i':
+        if (selection.picked.size) selection.invert()
         break
       case 'g':
         if (e.shiftKey) store.ungroup()

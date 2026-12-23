@@ -59,8 +59,7 @@ export class BrushInput {
       store.say('the painted mask is still loading, try again')
       return
     }
-    const color = tools.brush.color.toLowerCase()
-    if (l.paintColors && !(tools.brush.erase !== e.altKey) && !l.brushColors?.includes(color)) l.brushColors = [...(l.brushColors ?? []), color].slice(-16)
+    if (tools.brush.erase === e.altKey) tools.keepColor()
     const t = tools.brush.pixel ? this.texelAt(hit) : undefined
     if (t) this.texel = t.texel
     hit = t ? { ...hit, point: t.center } : hit

@@ -7,6 +7,19 @@ void main() {
 export const maxMasks = 4
 export const maxStamps = 96
 
+// Whether an island is in the selection; everything is while nothing is selected.
+export const selectedGLSL = /* glsl */ `
+uniform sampler2D uSelection;
+uniform int uSelecting;
+bool selected(float island) {
+  if (uSelecting == 0) return true;
+  int i = int(island + 0.5);
+  int w = textureSize(uSelection, 0).x;
+  ivec2 at = ivec2(i % w, i / w);
+  return at.y < textureSize(uSelection, 0).y && texelFetch(uSelection, at, 0).r > 0.5;
+}
+`
+
 export const kindIndex = { surfaces: 0, ao: 1, edges: 2, cavity: 3, gradient: 4, facing: 5, paint: 7, stamps: 8, grunge: 9, volume: 11, drips: 12 } as const
 export const shapeIndex = { box: 0, cylinder: 1, sphere: 2 } as const
 

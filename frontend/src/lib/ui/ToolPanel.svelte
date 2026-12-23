@@ -9,6 +9,7 @@
   import { tools } from '../tools.svelte'
   import GrungePicker from './GrungePicker.svelte'
   import { snipTiles, tiled } from '../snippets.svelte'
+  import SelectPanel from './SelectPanel.svelte'
   import Seg from './Seg.svelte'
   import ColorField from './ColorField.svelte'
   import Icon from '../Icon.svelte'
@@ -133,7 +134,9 @@
   <button class:on={tools.mirror} title="Mirror across x (X)" onclick={() => tools.toggleMirror()}><Icon name="mirror" size={11} />mirror x<kbd>X</kbd></button>
 {/snippet}
 
-{#if tools.tool === 'brush'}
+{#if tools.tool === 'select'}
+  <SelectPanel />
+{:else if tools.tool === 'brush'}
   <div class="section">
     <div class="caps">brush · {store.layer?.name} <HelpLink page="brush-stamps" /></div>
     <div class="toggles">

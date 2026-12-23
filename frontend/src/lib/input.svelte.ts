@@ -15,7 +15,7 @@ function stored(): WheelMode {
   return 'auto'
 }
 
-export const input = $state({ wheel: stored(), space: false })
+export const input = $state({ wheel: stored(), space: false, shift: false })
 
 export function setWheel(mode: WheelMode) {
   input.wheel = mode
@@ -36,7 +36,8 @@ addEventListener('keyup', (e) => {
   if (!(e.target as HTMLElement).closest?.('input, textarea')) e.preventDefault()
   input.space = false
 })
-addEventListener('blur', () => (input.space = false))
+for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (e) => (input.shift = e.shiftKey))
+addEventListener('blur', () => (input.space = input.shift = false))
 
 // A mouse wheel clicks in steps (wheelDelta in 120s, or lines); a trackpad scrolls in
 // pixels, its wheelDelta three times those. The setting overrides the guess.

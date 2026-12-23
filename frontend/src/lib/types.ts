@@ -212,7 +212,7 @@ export type Workspace = {
 export type View = 'lit' | 'unlit' | 'game' | 'mask'
 export type FlatMap = 'texture' | 'mask' | 'glow' | 'ao' | 'edges' | 'cavity' | 'parts'
 
-export type Tool = 'nav' | 'brush' | 'stamp' | 'volume'
+export type Tool = 'nav' | 'select' | 'brush' | 'stamp' | 'volume'
 
 export const gameTones: GameTone[] = ['standard', 'reinhard', 'filmic', 'aces', 'agx']
 export const channels: Channel[] = ['color', 'ao', 'rough', 'glow']

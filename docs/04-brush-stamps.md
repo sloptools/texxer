@@ -2,7 +2,18 @@
 
 ![](img/stamps.png)
 
-**B** brush, **S** stamp, **Esc** back to the view tool. Both paint into the selected layer and add the mask they need.
+**B** brush, **S** stamp, **Esc** back to the view tool. Both paint into the selected layer and add the mask they need. **W** selects where the brush may paint.
+
+## Selection
+
+**W**, then click a part or drag over several; **⇧** takes single surfaces, bounded by hard edges. Starting on a selected one takes them out again. The rest of the model goes dark and the brush only paints in the selection, in any layer; with mirror, select both sides.
+
+- **[ ]** shrink and grow by the surfaces next to it, as far as the part's mesh is connected or its corners meet.
+- **⌘I** invert, **⌘D** clear; **Esc** clears it too, outside the brush.
+- **G** fills it in the selected layer, with the brush color on a layer that paints colors; **E** empties it.
+- **as mask** makes it the layer's surfaces mask, replacing what that held.
+
+A selection is only for the moment: it isn't saved, and stamps ignore it.
 
 ## Brush
 

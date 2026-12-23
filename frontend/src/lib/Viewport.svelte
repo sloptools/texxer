@@ -2,7 +2,8 @@
   import ViewGizmo from './ui/ViewGizmo.svelte'
   import ViewBar from './ui/ViewBar.svelte'
   import { onMount, untrack } from 'svelte'
-  import { cmd } from './input.svelte'
+  import { cmd, input } from './input.svelte'
+  import { selection } from './selection.svelte'
   import * as api from '../../wailsjs/go/main/App'
   import { Compositor, loadBake } from './gl/compositor'
   import { PaintStore } from './gl/paint'
@@ -35,8 +36,9 @@
     const s = new Stage(container)
     stage = s
     if (import.meta.env.DEV) Object.assign(window, { stage: s })
-    const input = new ToolInput(s, () => compositor, () => (dirty = true))
+    const toolInput = new ToolInput(s, () => compositor, () => (dirty = true))
     tools.surface = (p, n, reach) => s.surface(p, n, reach)
+    selection.touching = () => s.touching()
     s.volume.onChange = (v) => {
       const m = tools.volume
       if (m) Object.assign(m.volume, v)
@@ -117,7 +119,7 @@
     return () => {
       cancelAnimationFrame(frame)
       s.renderer.domElement.removeEventListener('pointerdown', onSample, { capture: true })
-      input.dispose()
+      toolInput.dispose()
       compositor?.dispose()
       store.paint?.dispose()
       store.paint = null
@@ -256,6 +258,7 @@
         s.posData = bake.posData
         s.nrmData = bake.nrmData
         s.posSize = bake.size
+        selection.setBake(model, bake.posData, bake.nrmData)
         compositor = c
         store.flattened = (indices) => c.flatten(withVariant($state.snapshot(store.project), store.variant), indices)
         store.snapshot = (variant) => {
@@ -336,9 +339,17 @@
   })
 
   $effect(() => {
-    const nav = tools.tool === 'nav'
-    const islands = store.onePart
-    stage?.setHover(nav && !islands ? store.hoverPart : -1, nav && islands ? store.hoverIsland : -1)
+    const picks = tools.tool === 'nav' || tools.tool === 'select'
+    const islands = store.onePart || (tools.tool === 'select' && input.shift)
+    stage?.setHover(picks && !islands ? store.hoverPart : -1, picks && islands ? store.hoverIsland : -1)
+  })
+
+  $effect(() => {
+    if (!stage || !compositor) return
+    const t = selection.texture
+    stage.setSelection(t)
+    store.paint?.setSelection(t)
+    return () => t?.dispose()
   })
 
   $effect(() => {
