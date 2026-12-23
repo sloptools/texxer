@@ -5,6 +5,7 @@ import type { Hit, Stage } from './gl/stage'
 import { cmd, input } from './input.svelte'
 import { contains, corners, expand, fitted, handles, rotationTowards } from './stamps'
 import { snipTiles, tiled } from './snippets.svelte'
+import { selection } from './selection.svelte'
 import { store } from './store.svelte'
 import { tools, type Picked } from './tools.svelte'
 
@@ -21,6 +22,8 @@ export class ToolInput {
   private grip: 'rotate' | number | undefined
   // ⌥ right drag (or ⌃⌥ drag) sizes the brush sideways, its hardness up and down.
   private sizing: { x: number; y: number; size: number; pixels: number; hard: number; hit: Hit } | undefined
+  // A drag over surfaces adds them to the selection, or takes them out.
+  private sweep: { x: number; y: number; on: boolean; single: boolean } | undefined
   private cleanup: () => void
 
   constructor(
@@ -99,6 +102,13 @@ export class ToolInput {
     const hit = this.stage.hit(e.clientX, e.clientY)
     if (!hit) return
     this.stage.renderer.domElement.setPointerCapture(e.pointerId)
+    if (tools.tool === 'select') {
+      if (hit.island < 0) return
+      const on = !selection.unit(hit.island, e.shiftKey).every((i) => selection.picked.has(i))
+      this.sweep = { x: e.clientX, y: e.clientY, on, single: e.shiftKey }
+      this.sweepTo(e)
+      return
+    }
 
     if (tools.tool === 'brush') this.brush.start(hit, e)
     else if (e.shiftKey && tools.pickedStamp) tools.row(hit.point, hit.normal)
@@ -112,6 +122,7 @@ export class ToolInput {
       return
     }
     if (tools.tool === 'nav') return
+    if (this.sweep) this.sweepTo(e)
     if (this.grip !== undefined) {
       this.dragGrip(e)
       return
@@ -138,8 +149,21 @@ export class ToolInput {
     this.hover(hit, e)
   }
 
+  // Every few pixels on the way, so a quick drag leaves nothing out.
+  private sweepTo(e: PointerEvent) {
+    const s = this.sweep!
+    const steps = Math.max(1, Math.min(20, Math.ceil(Math.hypot(e.clientX - s.x, e.clientY - s.y) / 8)))
+    for (let i = 1; i <= steps; i++) {
+      const hit = this.stage.hit(s.x + ((e.clientX - s.x) * i) / steps, s.y + ((e.clientY - s.y) * i) / steps)
+      if (hit && hit.island >= 0) selection.set(selection.unit(hit.island, s.single), s.on)
+    }
+    s.x = e.clientX
+    s.y = e.clientY
+  }
+
   private up() {
     this.sizing = undefined
+    this.sweep = undefined
     this.brush.end()
     this.dragging = false
     this.grip = undefined

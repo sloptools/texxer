@@ -12,6 +12,7 @@
 
   const items: (Item | 'line')[] = [
     { label: 'view and pick surfaces', key: 'esc', icon: 'pointer', on: () => tools.tool === 'nav', run: use('nav') },
+    { label: 'select surfaces', key: 'W', icon: 'select', on: () => tools.tool === 'select', run: use('select') },
     { label: 'brush', key: 'B', icon: 'paint', on: () => tools.tool === 'brush', run: use('brush') },
     { label: 'stamp', key: 'S', icon: 'stamps', on: () => tools.tool === 'stamp', run: use('stamp') },
     { label: 'volume', key: 'Q', icon: 'volume', on: () => tools.tool === 'volume', run: use('volume') },

@@ -35,6 +35,13 @@ class Tools {
     if (this.tool === 'volume' && !this.volume) this.editVolume(store.ensureMask('volume'))
   }
 
+  // The layer's palette keeps the colors painted on it.
+  keepColor() {
+    const l = store.layer
+    const color = this.brush.color.toLowerCase()
+    if (l?.paintColors && !l.brushColors?.includes(color)) l.brushColors = [...(l.brushColors ?? []), color].slice(-16)
+  }
+
   get volume(): Mask | undefined {
     const masks = store.layer?.masks ?? []
     const m = masks[this.volumeMask]

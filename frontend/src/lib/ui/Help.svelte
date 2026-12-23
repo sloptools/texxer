@@ -52,7 +52,10 @@
     [
       'tools',
       [
-        ['B S Q esc', 'brush, stamp, volume, view'],
+        ['W B S Q esc', 'select, brush, stamp, volume, view'],
+        ['click / drag', 'select parts for the brush to keep to, ⇧ single surfaces; again to take them out'],
+        ['[ ] G E', 'shrink, grow, fill, empty the selection (select)'],
+        ['⌘I ⌘D', 'invert, clear the selection'],
         ['W E R', 'move, turn, size the volume'],
         ['[ ]', 'size'],
         ['⌥ right drag', 'brush size sideways, hardness up and down (also ⌃⌥ drag)'],

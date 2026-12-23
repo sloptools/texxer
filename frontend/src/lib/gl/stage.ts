@@ -20,6 +20,8 @@ const toneMappings: Record<GameTone, THREE.ToneMapping> = {
 import { TrackpadControls } from './controls'
 import { gameDeclarations, gamePatch, gameUniforms } from './gamelook'
 import { Flat } from './flat'
+import { selectedGLSL } from './shaders'
+import { touching } from './touching'
 import { Torch, torchDeclarations } from './torch'
 import { VolumeGizmo } from './volume'
 
@@ -34,6 +36,7 @@ uniform sampler2D uEmitMap;
 uniform float uEmit;
 uniform sampler2D uMaskMap;
 uniform float uMaskTint;
+${selectedGLSL}
 vec3 srgbDecode(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
@@ -45,17 +48,20 @@ diffuseColor.rgb = srgbDecode(diffuseColor.rgb);
 if (uHover >= 0.0 && abs(texture(uPosMap, vMapUv).w - uHover) < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 1.0, 0.95), 0.18);
 if (uMaskTint > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.55, 0.43), texture(uMaskMap, vMapUv).r * uMaskTint);
 if (uHoverIsland >= 0.0 && abs(texture(uNrmMap, vMapUv).w - uHoverIsland) < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 1.0, 0.95), 0.18);
+// Outside the selection the model steps back.
+float shown = selected(texture(uNrmMap, vMapUv).w) ? 1.0 : 0.4;
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.21, 0.72, 0.07))), diffuseColor.rgb, shown) * shown;
 `
 
 // Glow from the emissive map: the lit material adds it as emission, the
 // others, which aren't lit by three, add it to their color after their light.
 const emitLambert = /* glsl */ `
 #include <emissivemap_fragment>
-totalEmissiveRadiance += srgbDecode(texture(uEmitMap, vMapUv).rgb) * uEmit;
+totalEmissiveRadiance += srgbDecode(texture(uEmitMap, vMapUv).rgb) * uEmit * shown;
 `
 const emitBasic = /* glsl */ `
 #ifndef LAMBERT
-diffuseColor.rgb += srgbDecode(texture(uEmitMap, vMapUv).rgb) * uEmit;
+diffuseColor.rgb += srgbDecode(texture(uEmitMap, vMapUv).rgb) * uEmit * shown;
 #endif
 `
 
@@ -99,6 +105,8 @@ export class Stage {
     uEmit: { value: 0 },
     uMaskMap: { value: null as THREE.Texture | null },
     uMaskTint: { value: 0 },
+    uSelection: { value: null as THREE.Texture | null },
+    uSelecting: { value: 0 },
   }
   private gameShared = gameUniforms()
   private raycaster = new THREE.Raycaster()
@@ -401,6 +409,16 @@ export class Stage {
   setMaskTint(mask: THREE.Texture | null, strength = 0.6) {
     this.shared.uMaskMap.value = mask
     this.shared.uMaskTint.value = mask ? strength : 0
+  }
+
+  setSelection(t: THREE.Texture | null) {
+    this.shared.uSelection.value = t
+    this.shared.uSelecting.value = t ? 1 : 0
+  }
+
+  touching() {
+    if (!this.nrmData) return new Map<number, Set<number>>()
+    return touching(this.textured, this.nrmData, this.posSize, this.box.getSize(new THREE.Vector3()).length())
   }
 
   setHover(part: number, island = -1) {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte'
+  import { selection } from '../selection.svelte'
   import { tools } from '../tools.svelte'
 
   const hover = $derived(
@@ -31,6 +32,10 @@
     {:else if hover && tools.tool === 'nav'}
       <span>{hover}</span>
       <span class="faint">⌘click adds it to the layer, ⇧⌘click its island</span>
+    {/if}
+    {#if selection.picked.size && !store.baking && !store.message && !store.flat}
+      <span class="accent">painting only in the selection</span>
+      <span class="faint">⌘D clears it</span>
     {/if}
   </span>
 

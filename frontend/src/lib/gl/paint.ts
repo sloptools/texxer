@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { fetchBlob, track } from '../assets'
 import type { Bake } from './compositor'
-import { quadVertex } from './shaders'
+import { quadVertex, selectedGLSL } from './shaders'
 
 // A brush dab: a sphere in model space, painted into every texel whose
 // position lies inside it and whose surface faces the camera. Hardness sets how far
@@ -27,13 +27,15 @@ uniform int uColored;
 uniform vec3 uBrush;
 uniform float uTexel;
 uniform int uBlock;
+${selectedGLSL}
 
 out vec4 outColor;
 
 void main() {
   ivec2 t = ivec2(gl_FragCoord.xy);
   vec3 p = texelFetch(uPos, t, 0).xyz;
-  vec3 n = texelFetch(uNrm, t, 0).xyz;
+  vec4 nrm = texelFetch(uNrm, t, 0);
+  vec3 n = nrm.xyz;
 
   float v = 1.0 - smoothstep(uHard * uRadius * 0.999, uRadius, distance(p, uCenter));
   v *= step(0.05, dot(n, uView));
@@ -41,9 +43,11 @@ void main() {
     // Whole texels of the texture: every bake texel of a block decides by the block's middle.
     ivec2 b = min((t / uBlock) * uBlock + uBlock / 2, textureSize(uPos, 0) - 1);
     p = texelFetch(uPos, b, 0).xyz;
-    n = texelFetch(uNrm, b, 0).xyz;
+    nrm = texelFetch(uNrm, b, 0);
+    n = nrm.xyz;
     v = step(distance(p, uCenter), (uPixels * 0.5 + 0.05) * uTexel) * step(0.05, dot(n, uView));
   }
+  if (!selected(nrm.w)) discard;
   v *= uStrength;
   if (uUseMap == 1) {
     // As the grunge masks project it, so painted dirt matches them.
@@ -58,7 +62,7 @@ void main() {
 }
 `
 
-// One surface, bounded by hard edges, filled: with a color, or as coverage.
+// One surface, bounded by hard edges, or the whole selection, filled: with a color, or as coverage.
 const fillFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D uNrm;
@@ -66,10 +70,11 @@ uniform float uIsland;
 uniform int uColored;
 uniform int uErase;
 uniform vec3 uBrush;
+${selectedGLSL}
 out vec4 outColor;
 void main() {
   vec4 n = texelFetch(uNrm, ivec2(gl_FragCoord.xy), 0);
-  if (dot(n.xyz, n.xyz) < 0.01 || abs(n.w - uIsland) > 0.5) discard;
+  if (dot(n.xyz, n.xyz) < 0.01 || !selected(n.w) || (uIsland >= 0.0 && abs(n.w - uIsland) > 0.5)) discard;
   outColor = uColored == 1 ? vec4(uBrush, 1.0) : vec4(uErase == 1 ? 0.0 : 1.0);
 }
 `
@@ -132,6 +137,8 @@ export class PaintStore {
   private copyMat: THREE.ShaderMaterial
   private fillMat: THREE.ShaderMaterial
   private saveTimer = 0
+  // The selection's lookup, shared by dabs and fills.
+  private selected = { uSelection: { value: null as THREE.Texture | null }, uSelecting: { value: 0 } }
 
   onChange: () => void = () => {}
   onError: (message: string) => void = () => {}
@@ -163,6 +170,7 @@ export class PaintStore {
         uBlock: { value: 1 },
         uColored: { value: 0 },
         uBrush: { value: new THREE.Color() },
+        ...this.selected,
       },
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
@@ -183,7 +191,7 @@ export class PaintStore {
       glslVersion: THREE.GLSL3,
       vertexShader: quadVertex,
       fragmentShader: fillFragment,
-      uniforms: { uNrm: { value: bake.nrm }, uIsland: { value: 0 }, uColored: { value: 0 }, uErase: { value: 0 }, uBrush: { value: new THREE.Color() } },
+      uniforms: { uNrm: { value: bake.nrm }, uIsland: { value: 0 }, uColored: { value: 0 }, uErase: { value: 0 }, uBrush: { value: new THREE.Color() }, ...this.selected },
       blending: THREE.CustomBlending,
       depthTest: false,
       depthWrite: false,
@@ -191,6 +199,12 @@ export class PaintStore {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.dabMat)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
+  }
+
+  // Painting stays inside the selection; null lifts it.
+  setSelection(t: THREE.Texture | null) {
+    this.selected.uSelection.value = t
+    this.selected.uSelecting.value = t ? 1 : 0
   }
 
   get size() {
@@ -304,7 +318,7 @@ export class PaintStore {
     this.dirty.add(id)
   }
 
-  // Fills an island; erase empties it.
+  // Fills an island, or the whole selection for -1; erase empties it.
   fill(id: string, island: number, color: THREE.Color | undefined, erase: boolean) {
     const t = this.targets.get(id) ?? this.create(id)
     const m = this.fillMat
