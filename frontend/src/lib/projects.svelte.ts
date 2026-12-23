@@ -25,8 +25,9 @@ function blank(): ModelDoc {
 // Opens a project, or a model with the project beside it.
 export async function openProject(path: string) {
   try {
+    // First, as it may be this very project that opens again.
+    await store.flush()
     const f = await api.LoadProject(path)
-    await store.paint?.flush()
     const ws = parseWorkspace(f.path, f.json, f.model)
     if (!f.json) for (const m of ws.models) fresh.add(m.id)
     histories.clear()
@@ -52,7 +53,7 @@ export async function pickProject() {
 export async function createProject() {
   const path = await api.NewProject()
   if (!path) return
-  await store.paint?.flush()
+  await store.flush()
   const base = newProject()
   histories.clear()
   store.workspace = link({ version: 2, finish: base.finish, shading: base.shading, light: base.light, models: [] })
@@ -169,6 +170,11 @@ export async function exportModel(): Promise<boolean> {
   const m = store.project
   const model = store.model
   if (!model || !store.snapshot) return false
+  if (store.paint?.failed) {
+    store.paint.retry()
+    store.say('not exported: a painted mask could not be read, trying again')
+    return false
+  }
   try {
     const shot = store.snapshot('')
     const variants = m.variants.map((v) => {

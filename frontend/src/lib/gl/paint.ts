@@ -120,6 +120,11 @@ export class PaintStore {
   // Masks that hold colors, premultiplied, with coverage in alpha.
   readonly colored = new Set<string>()
   private dirty = new Set<string>()
+  // Masks on their way from their PNG or from the mask they copy, and ones whose PNG
+  // couldn't be read. Painting waits for them, or it would save over what is there.
+  private loading = new Map<string, Promise<void>>()
+  private broken = new Set<string>()
+  private disposed = false
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private quad: THREE.Mesh
@@ -129,6 +134,7 @@ export class PaintStore {
   private saveTimer = 0
 
   onChange: () => void = () => {}
+  onError: (message: string) => void = () => {}
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -196,9 +202,29 @@ export class PaintStore {
     let t = this.targets.get(id)
     if (!t) {
       t = this.create(id)
-      track(this.load(id))
+      this.load(id)
     }
     return t.texture
+  }
+
+  // A new mask, which has no PNG to load.
+  fresh(id: string) {
+    if (!this.targets.has(id)) this.create(id)
+  }
+
+  // Whether the mask holds what was painted into it; one that failed to load tries again.
+  ready(id: string): boolean {
+    this.get(id)
+    if (this.broken.has(id) && !this.loading.has(id)) this.load(id)
+    return !this.loading.has(id)
+  }
+
+  get failed() {
+    return this.broken.size > 0
+  }
+
+  retry() {
+    for (const id of this.broken) this.ready(id)
   }
 
   private create(id: string) {
@@ -218,10 +244,25 @@ export class PaintStore {
     return t
   }
 
-  private async load(id: string) {
+  private load(id: string) {
+    const job = this.readPNG(id)
+      .then(() => void this.broken.delete(id))
+      .catch(() => {
+        if (this.disposed || !this.loading.has(id)) return
+        this.broken.add(id)
+        this.onError('a painted mask could not be read, its file is left as it is')
+      })
+      .finally(() => this.loading.delete(id))
+    this.loading.set(id, job)
+    track(job)
+  }
+
+  private async readPNG(id: string) {
     const blob = await fetchBlob(this.url(id))
     if (!blob) return
     const img = await createImageBitmap(blob)
+    // Written over meanwhile, as by an undo.
+    if (this.disposed || !this.loading.has(id)) return
 
     const size = this.bake.size
     const canvas = document.createElement('canvas')
@@ -294,6 +335,7 @@ export class PaintStore {
   // Whether nothing was painted into the mask.
   empty(id: string): boolean {
     if (!this.targets.has(id)) return true
+    if (this.loading.has(id) || this.broken.has(id)) return false
     const data = this.read(id)
     for (let i = 0; i < data.length; i += 4) if (data[i]) return false
     return true
@@ -308,14 +350,30 @@ export class PaintStore {
     this.copyMat.uniforms.uSrc.value = src
     this.draw(this.copyMat, t)
     src.dispose()
-    if (save) this.changed(id)
+    if (save) {
+      this.loading.delete(id)
+      this.broken.delete(id)
+      this.changed(id)
+    }
     this.onChange()
   }
 
-  clone(from: string, to: string) {
-    if (!this.targets.has(from)) return
-    if (this.colored.has(from)) this.colored.add(to)
-    this.write(to, this.read(from))
+  // Masks of layers not shown yet load first.
+  clone(from: string, to: string, colored: boolean) {
+    if (colored) this.colored.add(from).add(to)
+    if (this.ready(from)) {
+      this.write(to, this.read(from))
+      return
+    }
+
+    this.fresh(to)
+    const job = this.loading.get(from)!.then(() => {
+      if (this.disposed || !this.loading.delete(to)) return
+      if (this.broken.has(from)) this.onError('a painted mask could not be copied')
+      else this.write(to, this.read(from))
+    })
+    this.loading.set(to, job)
+    track(job)
   }
 
   // Saves strokes a moment after they end.
@@ -326,6 +384,14 @@ export class PaintStore {
   }
 
   async flush() {
+    await this.saveDirty()
+    // Copies still loading have yet to be saved.
+    if (!this.loading.size || this.disposed) return
+    await Promise.all(this.loading.values())
+    if (!this.disposed) await this.saveDirty()
+  }
+
+  private async saveDirty() {
     clearTimeout(this.saveTimer)
     const saves = [...this.dirty].map((id) => this.save(id, this.png(id)))
     this.dirty.clear()
@@ -361,7 +427,8 @@ export class PaintStore {
   }
 
   dispose() {
-    this.flush()
+    this.saveDirty()
+    this.disposed = true
     for (const t of this.targets.values()) t.dispose()
     this.dabMat.dispose()
     this.copyMat.dispose()

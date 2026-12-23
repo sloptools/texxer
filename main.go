@@ -29,6 +29,7 @@ func main() {
 		StartHidden:      true,
 		OnStartup:        app.startup,
 		OnDomReady:       app.domReady,
+		OnBeforeClose:    app.beforeClose,
 		OnShutdown:       app.shutdown,
 		Bind:             []any{app},
 		DragAndDrop: &options.DragAndDrop{

@@ -22,7 +22,10 @@ export function persist(key: string, value: unknown) {
 }
 
 // Project edits are JSON snapshots; strokes keep the mask's pixels before and after.
-type Entry = { kind: 'project'; before: string; after: string } | { kind: 'paint'; id: string; before: Uint8Array; after: Uint8Array }
+// A stroke that comes with a project edit, like a change of the color source, is one step.
+type ProjectEntry = { kind: 'project'; before: string; after: string }
+type PaintEntry = { kind: 'paint'; id: string; before: Uint8Array; after: Uint8Array; project?: ProjectEntry; colored?: { before: boolean; after: boolean } }
+type Entry = ProjectEntry | PaintEntry
 export type History = { past: Entry[]; future: Entry[]; last: string }
 
 class Store {
@@ -94,6 +97,8 @@ class Store {
   last = ''
   private commitTimer = 0
   private saveTimer = 0
+  // Saves the project now, set while an edit waits for its save.
+  private pendingSave: (() => Promise<void>) | null = null
   private messageTimer = 0
 
   // Only a layer of the channel being painted.
@@ -120,9 +125,19 @@ class Store {
         const path = this.path
         const json = serializeWorkspace(path, this.workspace)
         clearTimeout(this.saveTimer)
-        this.saveTimer = setTimeout(() => api.SaveProject(path, json).catch((e) => this.say(String(e))), 600)
+        this.pendingSave = () => {
+          clearTimeout(this.saveTimer)
+          this.pendingSave = null
+          return api.SaveProject(path, json).catch((e) => this.say(String(e)))
+        }
+        this.saveTimer = setTimeout(() => this.pendingSave?.(), 600)
       })
     })
+  }
+
+  // Writes what still waits to be saved, before another project opens or the app closes.
+  async flush() {
+    await Promise.all([this.pendingSave?.(), this.paint?.flush()])
   }
 
   // Opens the docs at a page, from the ? buttons beside panels.
@@ -188,6 +203,9 @@ class Store {
 
   private apply(e: Entry, side: 'before' | 'after') {
     if (e.kind === 'paint') {
+      if (e.project) this.apply(e.project, side)
+      if (e.colored?.[side]) this.paint?.colored.add(e.id)
+      else if (e.colored) this.paint?.colored.delete(e.id)
       this.paint?.write(e.id, e[side])
       return
     }
@@ -363,7 +381,7 @@ class Store {
     for (const m of copy.masks) {
       if (m.kind !== 'paint') continue
       const id = uid()
-      this.paint?.clone(m.paint, id)
+      this.paint?.clone(m.paint, id, !!copy.paintColors && m === copy.masks.find((k) => k.kind === 'paint'))
       m.paint = id
     }
     return copy
@@ -383,7 +401,7 @@ class Store {
     }
     if (!this.layer && !this.selectedGroup) at = layers.length
     at = Math.min(at, layers.length)
-    const l = layer ?? newLayer('layer ' + (layers.length + 1), layerColors[this.channel], [newMask('paint')])
+    const l = layer ?? newLayer('layer ' + (layers.length + 1), layerColors[this.channel], [this.newMask('paint')])
     const channel = this.channel === 'color' ? undefined : this.channel
     layers.splice(at, 0, { ...l, group, channel })
     this.selected = at
@@ -428,6 +446,11 @@ class Store {
   setColorSource(kind: ColorSource) {
     const l = this.layer
     if (!l) return
+    const painted = l.masks.find((m) => m.kind === 'paint')?.paint
+    if (painted && !!l.paintColors !== (kind === 'paint') && !this.paint?.ready(painted)) {
+      this.say('the painted mask is still loading, try again')
+      return
+    }
     if (l.paintColors && kind !== 'paint') this.setPaintColors(false)
     l.stampColors = kind === 'stamps'
     l.source = kind === 'model'
@@ -440,12 +463,13 @@ class Store {
     const l = this.layer
     const paint = this.paint
     if (!l || !paint) return
+    this.commit(JSON.stringify(this.project))
+    const old = this.last
     l.paintColors = on
     if (on) this.ensureMask('paint')
     const id = l.masks.find((m) => m.kind === 'paint')?.paint
     if (!id) return
 
-    paint.get(id)
     const before = paint.read(id)
     const after = new Uint8Array(before)
     const rgb = new THREE.Color(l.color).convertLinearToSRGB()
@@ -458,7 +482,8 @@ class Store {
     if (on) paint.colored.add(id)
     else paint.colored.delete(id)
     paint.write(id, after)
-    this.pushPaint(id, before, after)
+    this.last = JSON.stringify(this.project)
+    this.push({ kind: 'paint', id, before, after, project: { kind: 'project', before: old, after: this.last }, colored: { before: !on, after: on } })
   }
 
   duplicateLayer() {
@@ -564,6 +589,7 @@ class Store {
   // A volume starts in the middle of the model, a fifth of its size.
   private newMask(kind: MaskKind): Mask {
     const m = newMask(kind)
+    if (kind === 'paint') this.paint?.fresh(m.paint)
     const model = this.model
     if (kind === 'volume' && model) {
       m.volume.p = [0, 1, 2].map((k) => model.min[k] + (model.extent[k] * model.diag) / 2) as Vec3

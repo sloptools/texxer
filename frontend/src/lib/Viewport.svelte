@@ -249,6 +249,7 @@
           (id, png) => api.SavePaint(project, id, png).catch((e) => store.say(String(e))),
         )
         paint.onChange = () => (dirty = true)
+        paint.onError = (m) => store.say(m)
         store.paint = paint
         const c = new Compositor(s.renderer, bake, model, paint, factor)
         c.onLoad = () => (dirty = true)

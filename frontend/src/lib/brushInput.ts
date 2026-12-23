@@ -55,7 +55,10 @@ export class BrushInput {
     if (!paint || mask < 0) return
     const l = store.layer!
     const id = l.masks[mask].paint
-    paint.get(id)
+    if (!paint.ready(id)) {
+      store.say('the painted mask is still loading, try again')
+      return
+    }
     const color = tools.brush.color.toLowerCase()
     if (l.paintColors && !(tools.brush.erase !== e.altKey) && !l.brushColors?.includes(color)) l.brushColors = [...(l.brushColors ?? []), color].slice(-16)
     const t = tools.brush.pixel ? this.texelAt(hit) : undefined

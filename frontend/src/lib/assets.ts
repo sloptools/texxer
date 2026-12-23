@@ -15,16 +15,22 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// Resolves to undefined when the file doesn't exist.
+// Resolves to undefined when the file doesn't exist, and throws when it can't be read,
+// so nobody takes one for the other.
 export async function fetchBlob(url: string, tries = 4): Promise<Blob | undefined> {
+  let problem = ''
   for (let i = 0; i < tries; i++) {
     try {
       const res = await slot(() => fetch(url))
       if (res.status === 404) return
       if (res.ok) return await res.blob()
-    } catch {}
+      problem = (await res.text()).trim()
+    } catch (e) {
+      problem = String(e)
+    }
     await new Promise((resolve) => setTimeout(resolve, 150 * 2 ** i))
   }
+  throw new Error(problem || 'could not load ' + url.split('?')[0])
 }
 
 const urls = new Map<string, Promise<string | undefined>>()
@@ -33,7 +39,12 @@ const urls = new Map<string, Promise<string | undefined>>()
 export function imageURL(url: string): Promise<string | undefined> {
   let p = urls.get(url)
   if (!p) {
-    p = fetchBlob(url).then((b) => b && URL.createObjectURL(b))
+    p = fetchBlob(url)
+      .then((b) => b && URL.createObjectURL(b))
+      .catch(() => {
+        urls.delete(url)
+        return undefined
+      })
     urls.set(url, p)
   }
   return p

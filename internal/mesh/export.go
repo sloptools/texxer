@@ -27,12 +27,14 @@ type Textures struct {
 	Roughness        []byte
 	// Normal and Occlusion replace the material's detail maps when set, for a new UV layout.
 	Normal, Occlusion []byte
+	// AO is painted, and takes the place of the model's own occlusion.
+	AO []byte
 	// Files, when set, links the images by these paths relative to the glTF instead of embedding them.
 	Files *TextureFiles
 }
 
 type TextureFiles struct {
-	Color, Emissive, Roughness, Normal, Occlusion string
+	Color, Emissive, Roughness, Normal, Occlusion, AO string
 }
 
 // WithTexture returns a copy of a binary glTF whose material uses the
@@ -81,7 +83,7 @@ func WithTexture(glb []byte, t Textures, material string) ([]byte, error) {
 	tex := add(t.Color, files.Color, "texxer")
 	emit := -1.0
 	if t.Emissive != nil {
-		emit = add(t.Emissive, files.Emissive, "texxer_emissive")
+		emit = add(t.Emissive, files.Emissive, emissiveImage)
 	}
 	rough := -1.0
 	if t.Roughness != nil {
@@ -91,7 +93,9 @@ func WithTexture(glb []byte, t Textures, material string) ([]byte, error) {
 	if t.Normal != nil {
 		normal = add(t.Normal, files.Normal, "texxer_normal")
 	}
-	if t.Occlusion != nil {
+	if t.AO != nil {
+		occlusion = add(t.AO, files.AO, aoImage)
+	} else if t.Occlusion != nil {
 		occlusion = add(t.Occlusion, files.Occlusion, "texxer_occlusion")
 	}
 
@@ -152,12 +156,18 @@ func WithTexture(glb []byte, t Textures, material string) ([]byte, error) {
 		}
 		if emit >= 0 {
 			setEmissive(doc, mat, emit, t.EmissiveStrength)
+		} else if image := textureImage(textures, images, mat["emissiveTexture"]); image["name"] == emissiveImage {
+			delete(mat, "emissiveTexture")
+			delete(mat, "emissiveFactor")
+			dropEmissiveStrength(mat)
 		}
 		if normal >= 0 {
 			mat["normalTexture"] = map[string]any{"index": normal}
 		}
 		if occlusion >= 0 {
 			mat["occlusionTexture"] = map[string]any{"index": occlusion}
+		} else if image := textureImage(textures, images, mat["occlusionTexture"]); paintedAO(image["name"], image["uri"]) {
+			delete(mat, "occlusionTexture")
 		}
 		used++
 	}
@@ -183,6 +193,43 @@ func WithTexture(glb []byte, t Textures, material string) ([]byte, error) {
 
 	doc["bufferViews"], doc["images"], doc["textures"], doc["samplers"] = views, images, textures, samplers
 	return writeGLB(doc, packBuffer(doc, data))
+}
+
+// Image names that tell texxer's own maps from the model's on a later export.
+const (
+	emissiveImage = "texxer_emissive"
+	aoImage       = "texxer_ao"
+)
+
+// paintedAO tells a painted AO from the model's own; older exports only show it in the file's name.
+func paintedAO(name, uri any) bool {
+	file, _ := uri.(string)
+	return name == aoImage || name == "texxer_occlusion" && strings.HasSuffix(file, "_ao.png")
+}
+
+// textureImage is the image behind a material's texture reference, nil without one.
+func textureImage(textures, images []any, ref any) map[string]any {
+	if ref == nil {
+		return nil
+	}
+	index := intField(ref, "index")
+	if index < 0 || index >= len(textures) {
+		return nil
+	}
+	source := intField(textures[index], "source")
+	if source < 0 || source >= len(images) {
+		return nil
+	}
+	image, _ := images[source].(map[string]any)
+	return image
+}
+
+func dropEmissiveStrength(mat map[string]any) {
+	ext, _ := mat["extensions"].(map[string]any)
+	delete(ext, "KHR_materials_emissive_strength")
+	if ext != nil && len(ext) == 0 {
+		delete(mat, "extensions")
+	}
 }
 
 // fileURI escapes a relative file path for a glTF uri.
@@ -366,6 +413,7 @@ func setEmissive(doc, mat map[string]any, tex, strength float64) {
 	mat["emissiveTexture"] = map[string]any{"index": tex}
 	mat["emissiveFactor"] = []any{1.0, 1.0, 1.0}
 	if strength <= 1 {
+		dropEmissiveStrength(mat)
 		return
 	}
 	ext, _ := mat["extensions"].(map[string]any)

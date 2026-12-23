@@ -52,7 +52,7 @@ func (a *App) SaveMaterial(name, json string) (string, error) {
 		return "", err
 	}
 	file := fileName(name)
-	return file, os.WriteFile(filepath.Join(dir, file+".json"), []byte(json), 0o644)
+	return file, writeFile(filepath.Join(dir, file+".json"), []byte(json))
 }
 
 func (a *App) DeleteMaterial(file string) error {

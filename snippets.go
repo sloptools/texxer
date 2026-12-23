@@ -168,7 +168,7 @@ func (a *App) SaveCuts(project, category, photo, cuts string) error {
 	if err := safeID(photo); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "photos", photo+".json"), []byte(cuts), 0o644)
+	return writeFile(filepath.Join(dir, "photos", photo+".json"), []byte(cuts))
 }
 
 // DeletePhoto removes a photo, its cuts and their snippets.
@@ -204,7 +204,7 @@ func (a *App) SaveSnippet(project, category, id, pngBase64 string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "snippets"), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "snippets", id+".png"), data, 0o644)
+	return writeFile(filepath.Join(dir, "snippets", id+".png"), data)
 }
 
 func (a *App) DeleteSnippet(project, category, id string) error {

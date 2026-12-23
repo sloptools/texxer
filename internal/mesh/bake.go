@@ -72,8 +72,8 @@ func Bake(m *Model, o BakeOptions) *Maps {
 	bvh := NewBVH(m.Tris)
 	edges := sharpEdges(m.Tris, o.EdgeAngle, diag*1e-5)
 	reach := diag * max(o.EdgeWidth, o.CavityWidth)
-	grid := newEdgeGrid(edges, reach)
-	drips := dripGrid(edges, o.DripLength*diag)
+	grid := newEdgeGrid(edges, reach, Vec{reach, reach, reach}, Vec{reach, reach, reach})
+	drips := dripGrid(edges, o.DripLength*diag, dripReach*diag)
 
 	selected := map[int]bool{}
 	for i, name := range m.Parts {
@@ -112,7 +112,7 @@ func Bake(m *Model, o BakeOptions) *Maps {
 		if s.detail >= 0 {
 			ao, convex, concave, samples[i].n = m.Details[s.detail].apply(samples[i], o.Detail, ao, convex, concave)
 		}
-		results[i] = [4]float64{ao, convex, concave, drips.drip(s.p, samples[i].n, o.DripLength*diag, 0.02*diag)}
+		results[i] = [4]float64{ao, convex, concave, drips.drip(s.p, samples[i].n, o.DripLength*diag, dripReach*diag)}
 	})
 
 	for i, s := range samples {

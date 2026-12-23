@@ -77,7 +77,7 @@ export class StampAtlas {
   // Images keep their colors. Opaque gray images, like scanned stencils, use
   // their brightness as the shape; snippets stay as they are.
   private async drawImage(url: string, x: number, y: number, size: number, stencil: boolean, cols = 1, rows = 1) {
-    const blob = await fetchBlob(url)
+    const blob = await fetchBlob(url).catch(() => undefined)
     if (!blob) return
     const img = await createImageBitmap(blob)
     const w = size / cols
